@@ -817,14 +817,24 @@ ${state.prefs.skills?'• Include skill-building rationale':'• Skip skill comm
 ${state.prefs.warm?'• Warm, encouraging tone':'• Strictly pragmatic tone'}
 
 RESPONSE FORMAT:
-Return Markdown. Use ## for sections, ### for sub-sections, **bold**, *italic* for skill notes.
-For daily schedules use time blocks: **10:00–11:15 — Task Name**
-Include: brief intro, full schedule, closing "Why this works" summary.
-End with "## Checklist" — a bullet list of every concrete task (prefix each with "- [ ] ").
-Be specific to my actual projects and tasks. Reference project names, specific remaining tasks, real deadlines. No generic filler.`;
+Return Markdown. Use ## for sections, ### for sub-sections, **bold** for time blocks, *italic* for skill notes.
+
+Structure:
+1. A 2-3 sentence greeting/intro
+2. ## Schedule — time blocks formatted as: **10:00–11:15 — Task Name** followed by 1-2 sentences describing the task and which project it relates to. If skill rationale is on, add a single *italic* line noting the skill being built. Keep each block concise — no bullet sub-lists within blocks.
+3. ## Why This Works — 3-5 bullet points explaining the strategy
+4. ## Checklist — a flat bullet list of every concrete task from the schedule. Each line MUST start with exactly "- [ ] " followed by the task. This is critical — the app parses these into an interactive checklist.
+
+IMPORTANT RULES:
+- Be specific: reference actual project names, specific remaining tasks, real deadlines
+- Be concise: each time block should be 2-4 lines max, not a paragraph
+- For multi-day plans, use ### Day headers under the ## Schedule section
+- The Checklist must include EVERY actionable task, including breaks and family time if those preferences are on
+- Do NOT repeat the same information in multiple places
+- Total response should fit comfortably in 2000-3000 words`;
 
   try {
-    const response=await fetch(GEMINI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,config:{temperature:0.7,maxOutputTokens:4096}})});
+    const response=await fetch(GEMINI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,config:{temperature:0.7,maxOutputTokens:8192}})});
     const data=await response.json();
     if(data.error)throw new Error(data.error);
     if(!data.text)throw new Error('No response from AI');
@@ -836,7 +846,7 @@ Be specific to my actual projects and tasks. Reference project names, specific r
     if(state.history.length>50)state.history=state.history.slice(0,50);
     save();
 
-    res.innerHTML=`<div class="plan-output">${html}</div><div style="margin-top:0.8rem;display:flex;gap:0.5rem"><button class="btn btn-primary btn-sm" onclick="switchPage('current')">View as Checklist →</button><button class="btn btn-ghost btn-sm" onclick="copyPlan()">Copy Plan</button></div>`;
+    res.innerHTML=`<div class="plan-output">${html}</div><div style="margin-top:0.8rem;display:flex;gap:0.5rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="switchPage('current')">View as Checklist →</button><button class="btn btn-ghost btn-sm" onclick="copyPlan()">Copy Plan</button><button class="btn btn-ghost btn-sm" onclick="generatePlan()">↻ Regenerate</button></div>`;
     updateTaskBadge();
   }catch(err){
     res.innerHTML=`<div class="card" style="border-color:var(--red)"><div class="card-title" style="color:var(--red)">Generation Failed</div><p style="font-size:0.88rem;color:var(--text-dim)">${esc(err.message)}</p><p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.4rem">Check your Gemini worker at <code style="background:var(--surface3);padding:0.1rem 0.3rem;border-radius:3px;font-size:0.8rem">${GEMINI_URL}</code></p></div>`;
@@ -879,7 +889,21 @@ function renderMarkdown(md){
 }
 function extractChecklist(md){
   const tasks=[];
-  md.split('\n').forEach(l=>{const m=l.match(/^- \[([ x])\] (.+)$/);if(m)tasks.push({text:m[2].trim(),done:m[1]==='x'});});
+  md.split('\n').forEach(l=>{
+    // Match "- [ ] task", "- [x] task", "* [ ] task", "- [] task", "- task" after ## Checklist
+    const m=l.match(/^[-*]\s*\[([ x]?)\]\s*(.+)$/);
+    if(m)tasks.push({text:m[2].trim(),done:m[1]==='x'});
+  });
+  // Fallback: if no checkbox items found, look for plain bullets after "Checklist" heading
+  if(!tasks.length){
+    const checklistSection=md.split(/##\s*Checklist/i)[1];
+    if(checklistSection){
+      checklistSection.split('\n').forEach(l=>{
+        const m=l.match(/^[-*]\s+(.{5,})$/);
+        if(m)tasks.push({text:m[1].trim(),done:false});
+      });
+    }
+  }
   return tasks;
 }
 
