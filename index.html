@@ -287,9 +287,9 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
   <button class="toast-close" onclick="dismissToast()">✕</button>
 </div>
 
-<script type="module">
-import{initializeApp}from"https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
-import{getFirestore,doc,getDoc,setDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+<script>
+
+
 
 // ═══════════════════════════════════════════
 //  FIREBASE SETUP
@@ -306,16 +306,49 @@ const firebaseConfig={
 let db = null;
 let unsubscribe = null;
 const COLLECTION = 'forge-planner';
-const DOC_ID = 'jacob-main'; // single-user doc
+const DOC_ID = 'jacob-main';
 
-try {
-  const app = initializeApp(firebaseConfig);
-  db = getFirestore(app);
-  showSync('ok','Firebase connected');
-} catch(e) {
-  console.warn('Firebase init failed:', e);
-  showSync('err','Firebase offline — using local');
-}
+// Firebase loads async — app works without it
+(async function initFirebase() {
+  try {
+    const {initializeApp} = await import("https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js");
+    const fb = await import("https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js");
+    const app = initializeApp(firebaseConfig);
+    db = fb.getFirestore(app);
+    window._fbSetDoc = fb.setDoc;
+    window._fbDoc = fb.doc;
+    showSync('ok','Firebase connected');
+
+    // Load remote data
+    const snap = await fb.getDoc(fb.doc(db, COLLECTION, DOC_ID));
+    if (snap.exists()) {
+      const remote = snap.data();
+      if ((remote._lastSaved || 0) > (state._lastSaved || 0)) {
+        const d = defaultState();
+        state = Object.assign({}, d, remote, {context: Object.assign({}, d.context, remote.context||{}), prefs: Object.assign({}, d.prefs, remote.prefs||{})});
+        saveLocal();
+        showSync('ok','Loaded from cloud');
+        refreshAll();
+      } else { save(); }
+    } else { save(); }
+
+    // Real-time sync
+    fb.onSnapshot(fb.doc(db, COLLECTION, DOC_ID), function(snap) {
+      if (!snap.exists()) return;
+      var remote = snap.data();
+      if ((remote._lastSaved || 0) > (state._lastSaved || 0)) {
+        var d = defaultState();
+        state = Object.assign({}, d, remote, {context: Object.assign({}, d.context, remote.context||{}), prefs: Object.assign({}, d.prefs, remote.prefs||{})});
+        saveLocal();
+        showSync('ok','Synced');
+        refreshAll();
+      }
+    });
+  } catch(e) {
+    console.warn('Firebase init failed:', e);
+    showSync('err','Offline — using local data');
+  }
+})();
 
 // ═══════════════════════════════════════════
 //  STATE
@@ -353,12 +386,12 @@ function saveLocal() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 async function save() {
   state._lastSaved = Date.now();
   saveLocal();
-  if (!db) return;
+  if (!db || !window._fbSetDoc) return;
   if (saving) { saveQueued = true; return; }
   saving = true;
   try {
     showSync('pending','Saving...');
-    await setDoc(doc(db, COLLECTION, DOC_ID), JSON.parse(JSON.stringify(state)));
+    await window._fbSetDoc(window._fbDoc(db, COLLECTION, DOC_ID), JSON.parse(JSON.stringify(state)));
     showSync('ok','Saved to cloud');
   } catch(e) {
     console.warn('Firebase save failed:', e);
@@ -366,47 +399,6 @@ async function save() {
   }
   saving = false;
   if (saveQueued) { saveQueued = false; save(); }
-}
-
-// Load from Firebase on startup (merge with local, prefer newest)
-async function loadFromFirebase() {
-  if (!db) return;
-  try {
-    const snap = await getDoc(doc(db, COLLECTION, DOC_ID));
-    if (snap.exists()) {
-      const remote = snap.data();
-      // Use whichever is newer
-      if ((remote._lastSaved || 0) > (state._lastSaved || 0)) {
-        const d = defaultState();
-        state = {...d,...remote,context:{...d.context,...(remote.context||{})},prefs:{...d.prefs,...(remote.prefs||{})}};
-        saveLocal();
-        showSync('ok','Loaded from cloud');
-        refreshAll();
-      } else {
-        // Local is newer, push to Firebase
-        await save();
-      }
-    } else {
-      // No remote doc yet, push local
-      await save();
-    }
-
-    // Listen for real-time changes (e.g. if you edit from another device)
-    unsubscribe = onSnapshot(doc(db, COLLECTION, DOC_ID), (snap) => {
-      if (!snap.exists()) return;
-      const remote = snap.data();
-      if ((remote._lastSaved || 0) > (state._lastSaved || 0)) {
-        const d = defaultState();
-        state = {...d,...remote,context:{...d.context,...(remote.context||{})},prefs:{...d.prefs,...(remote.prefs||{})}};
-        saveLocal();
-        showSync('ok','Synced');
-        refreshAll();
-      }
-    });
-  } catch(e) {
-    console.warn('Firebase load failed:', e);
-    showSync('err','Offline — using local data');
-  }
 }
 
 function showSync(status, msg) {
@@ -921,8 +913,7 @@ document.getElementById('plan-end').value=new Date(Date.now()+7*864e5).toISOStri
 document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open');}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-overlay.open').forEach(o=>o.classList.remove('open'));});
 
-// Load Firebase data
-loadFromFirebase();
+// Firebase loads itself via the async IIFE above
 </script>
 </body>
 </html>
