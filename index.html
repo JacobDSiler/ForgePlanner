@@ -128,8 +128,9 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
 .task-notif-btn{width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:none;border:1px solid var(--border);border-radius:6px;color:var(--text-muted);cursor:pointer;font-size:0.75rem;transition:all 0.12s;flex-shrink:0}
 .task-notif-btn:hover{border-color:var(--accent);color:var(--accent)}
 .task-notif-btn.armed{background:var(--accent-glow);border-color:var(--accent);color:var(--accent)}
-.toast{position:fixed;top:1.2rem;right:1.2rem;z-index:2000;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius);padding:0.8rem 1.2rem;box-shadow:0 8px 32px rgba(0,0,0,0.4);display:flex;align-items:center;gap:0.6rem;transform:translateY(-120%);opacity:0;transition:all 0.3s;max-width:360px}
-.toast.show{transform:translateY(0);opacity:1}
+.toast{position:fixed;top:1.2rem;right:1.2rem;z-index:2000;background:var(--surface);border:2px solid var(--accent);border-radius:var(--radius);padding:0.8rem 1.2rem;box-shadow:0 8px 32px rgba(0,0,0,0.4),0 0 20px rgba(212,160,84,0.2);display:flex;align-items:center;gap:0.6rem;transform:translateY(-120%);opacity:0;transition:all 0.3s;max-width:400px}
+.toast.show{transform:translateY(0);opacity:1;animation:toast-pulse 2s infinite}
+@keyframes toast-pulse{0%,100%{box-shadow:0 8px 32px rgba(0,0,0,0.4),0 0 20px rgba(212,160,84,0.2)}50%{box-shadow:0 8px 32px rgba(0,0,0,0.4),0 0 30px rgba(212,160,84,0.4)}}
 .toast-icon{font-size:1.2rem;flex-shrink:0}
 .toast-body{flex:1;min-width:0}
 .toast-title{font-size:0.85rem;font-weight:600;color:var(--text)}
@@ -137,6 +138,14 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
 .toast-close{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:0.9rem;padding:0.2rem}
 .sync-ok{background:var(--green-dim);color:var(--green)}.sync-err{background:var(--red-dim);color:var(--red)}.sync-pending{background:var(--accent-glow);color:var(--accent)}
 /* FAB for quick-add project */
+.ai-proj-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:0.8rem}
+.ai-proj-card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem}
+.ai-proj-card-name{font-weight:600;font-size:0.95rem}
+.ai-proj-card-meta{display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem}
+.ai-proj-card-desc{font-size:0.82rem;color:var(--text-dim);margin-bottom:0.4rem;line-height:1.5}
+.ai-proj-card-tasks{font-size:0.8rem;color:var(--text-muted);line-height:1.6}
+.ai-proj-card-tasks strong{color:var(--text-dim)}
+.ai-proj-card-actions{display:flex;gap:0.4rem;margin-top:0.6rem}
 .fab{position:fixed;bottom:1.5rem;right:1.5rem;width:52px;height:52px;background:var(--accent);color:var(--bg);border:none;border-radius:50%;font-size:1.5rem;cursor:pointer;box-shadow:0 4px 16px rgba(212,160,84,0.3);z-index:400;display:flex;align-items:center;justify-content:center;transition:transform 0.15s}
 .fab:hover{transform:scale(1.08)}
 .mobile-toggle{display:none;position:fixed;bottom:1rem;left:1rem;z-index:500;width:48px;height:48px;background:var(--surface2);color:var(--text-dim);border:1px solid var(--border);border-radius:50%;font-size:1.2rem;cursor:pointer}
@@ -211,7 +220,7 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
 
     <!-- PROJECTS -->
     <div class="page" id="page-projects" style="display:none">
-      <div class="main-header"><div><h1 class="page-title">Projects</h1><p class="page-subtitle">Your projects — the AI uses these for planning</p></div><button class="btn btn-primary btn-sm" onclick="openProjectModal()">+ Add Project</button></div>
+      <div class="main-header"><div><h1 class="page-title">Projects</h1><p class="page-subtitle">Your projects — the AI uses these for planning</p></div><div style="display:flex;gap:0.5rem"><button class="btn btn-ghost btn-sm" onclick="openAIProjectModal()">✨ AI Add</button><button class="btn btn-primary btn-sm" onclick="openProjectModal()">+ Add Project</button></div></div>
       <div class="main-body" id="projects-list-body"></div>
     </div>
 
@@ -277,6 +286,29 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
     <div class="modal-header"><div class="modal-title" id="history-modal-title">Past Plan</div><button class="modal-close" onclick="closeHistoryModal()">✕</button></div>
     <div id="history-modal-body" class="plan-output"></div>
     <div class="modal-actions"><button class="btn btn-ghost" onclick="closeHistoryModal()">Close</button><button class="btn btn-primary" id="history-load-btn">Load as Current</button></div>
+  </div>
+</div>
+
+<!-- AI PROJECT ADDER MODAL -->
+<div class="modal-overlay" id="ai-project-modal">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><div class="modal-title">✨ AI Project Adder</div><button class="modal-close" onclick="closeAIProjectModal()">✕</button></div>
+    <p style="font-size:0.85rem;color:var(--text-dim);margin-bottom:1rem">Describe one or more projects in your own words. The AI will parse them into structured project entries with priorities, categories, tasks, and status. You can review and edit each one before adding.</p>
+    <div class="form-group">
+      <label class="field-label">Describe your projects</label>
+      <textarea id="ai-proj-input" rows="8" placeholder="Example:
+
+Digger is my UE5.2 voxel/landscape hybrid terrain plugin. It's critical priority — I need to finish the one-click landscape hole setup, update the docs, and package it for Fab marketplace. Almost ready to ship.
+
+CurveSlice Pro is a Blender addon for cutting meshes with drawn curves. V2.0 is done, I just need to update the Blender Market listing and make a promo video. High priority.
+
+I also want to build a recipe sharing feature for Our Kitchen (my Firebase web app at kitchen.jacobsiler.com) but that's low priority for now."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeAIProjectModal()">Cancel</button>
+      <button class="btn btn-primary" id="ai-proj-parse-btn" onclick="parseAIProjects()">✨ Parse Projects</button>
+    </div>
+    <div id="ai-proj-results" style="margin-top:1rem"></div>
   </div>
 </div>
 
@@ -554,6 +586,208 @@ window.deleteProject=function(id){if(!confirm('Delete this project?'))return;sta
 function populateDeadlineProjectSelect(){document.getElementById('deadline-project').innerHTML=state.projects.filter(p=>p.status!=='done').map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');}
 
 // ═══════════════════════════════════════════
+//  AI PROJECT ADDER
+// ═══════════════════════════════════════════
+let parsedAIProjects = [];
+
+function openAIProjectModal(){
+  document.getElementById('ai-proj-input').value = '';
+  document.getElementById('ai-proj-results').innerHTML = '';
+  parsedAIProjects = [];
+  document.getElementById('ai-project-modal').classList.add('open');
+  setTimeout(function(){ document.getElementById('ai-proj-input').focus(); }, 100);
+}
+function closeAIProjectModal(){
+  document.getElementById('ai-project-modal').classList.remove('open');
+  parsedAIProjects = [];
+}
+
+async function parseAIProjects(){
+  var input = document.getElementById('ai-proj-input').value.trim();
+  if(!input){ alert('Please describe your projects first.'); return; }
+
+  var btn = document.getElementById('ai-proj-parse-btn');
+  var resultsEl = document.getElementById('ai-proj-results');
+  btn.disabled = true; btn.textContent = '⏳ Parsing...';
+  resultsEl.innerHTML = '<div class="generating"><div class="generating-dots"><span></span><span></span><span></span></div>AI is analysing your projects...</div>';
+
+  // Build context about existing projects so the AI doesn't duplicate
+  var existingNames = state.projects.map(function(p){ return p.name; }).join(', ');
+
+  var prompt = 'You are a project parser for a developer productivity app called Forge Planner. The user will describe one or more projects in natural language. Your job is to extract structured project data from their description.\n\n' +
+    'EXISTING PROJECTS (do not duplicate these, but you may suggest updates): ' + (existingNames || 'None') + '\n\n' +
+    'USER INPUT:\n' + input + '\n\n' +
+    'Return ONLY a valid JSON array of project objects. No markdown, no backticks, no explanation.\n\n' +
+    'Each project object must have exactly these fields:\n' +
+    '{\n' +
+    '  "name": "Project Name",\n' +
+    '  "category": "web-app|game|addon|website|content|business|learning|other",\n' +
+    '  "priority": "critical|high|medium|low",\n' +
+    '  "status": "active|paused|planning|nearly-done",\n' +
+    '  "deadline": "" or "YYYY-MM-DD",\n' +
+    '  "desc": "2-4 sentence description of what the project is, its current state, and what makes it unique. Include tech stack, target platform, and target audience. This description is used by the AI planner to give specific, accurate advice, so be detailed and precise.",\n' +
+    '  "tasks": "task 1\\ntask 2\\ntask 3" (remaining tasks, one per line, be specific and actionable — these become the basis for daily plan generation),\n' +
+    '  "isUpdate": false (set to true ONLY if this matches an existing project name and should update it rather than create new)\n' +
+    '}\n\n' +
+    'RULES:\n' +
+    '- Extract as much detail as possible from the user description\n' +
+    '- If the user mentions a tech stack (UE5, Blender, Firebase, etc.), include it in the desc\n' +
+    '- If the user mentions specific remaining work, break it into individual tasks\n' +
+    '- If the user gives a priority hint ("critical", "not urgent", "when I have time"), map it appropriately\n' +
+    '- If description is vague, still create the project with reasonable defaults and note what needs clarification in the desc\n' +
+    '- If a project name matches an existing one, set isUpdate:true and include updated info\n' +
+    '- Return ONLY the JSON array, nothing else. No trailing commas.';
+
+  try {
+    var response = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt: prompt, config: {temperature: 0.2, maxOutputTokens: 4096}})
+    });
+    var data = await response.json();
+    if(data.error) throw new Error(data.error);
+    if(!data.text) throw new Error('No response from AI');
+
+    // Parse the JSON response
+    var text = data.text.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+    var projects = JSON.parse(text);
+    if(!Array.isArray(projects)) projects = [projects];
+
+    parsedAIProjects = projects;
+    renderAIProjectResults(projects);
+
+  } catch(err) {
+    resultsEl.innerHTML = '<div class="card" style="border-color:var(--red)"><div class="card-title" style="color:var(--red)">Parse Failed</div><p style="font-size:0.85rem;color:var(--text-dim)">' + esc(err.message) + '</p><p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.3rem">Try rephrasing or being more specific about each project.</p></div>';
+  }
+
+  btn.disabled = false; btn.textContent = '✨ Parse Projects';
+}
+
+function renderAIProjectResults(projects){
+  var resultsEl = document.getElementById('ai-proj-results');
+  if(!projects.length){
+    resultsEl.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem">No projects found in your description. Try being more specific.</p>';
+    return;
+  }
+
+  var html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.8rem"><span style="font-size:0.85rem;color:var(--text-dim)">Found <strong style="color:var(--accent)">' + projects.length + '</strong> project' + (projects.length !== 1 ? 's' : '') + ' — review and add:</span>';
+  html += '<button class="btn btn-primary btn-sm" onclick="addAllAIProjects()">Add All ' + projects.length + '</button></div>';
+
+  projects.forEach(function(p, i){
+    var priorityClass = 'priority-' + (p.priority || 'medium');
+    var chipClass = p.status === 'active' ? 'chip-green' : p.status === 'nearly-done' ? 'chip-accent' : p.status === 'paused' ? 'chip-red' : 'chip-blue';
+    var taskLines = (p.tasks || '').split('\n').filter(function(t){ return t.trim(); });
+    var isUpdate = p.isUpdate && state.projects.some(function(ep){ return ep.name.toLowerCase() === p.name.toLowerCase(); });
+
+    html += '<div class="ai-proj-card" id="ai-proj-card-' + i + '">';
+    html += '<div class="ai-proj-card-header"><span class="ai-proj-card-name"><span class="priority-dot ' + priorityClass + '" style="display:inline-block;margin-right:0.4rem"></span>' + esc(p.name) + '</span>';
+    if(isUpdate) html += '<span class="chip chip-orange">Update</span>';
+    html += '</div>';
+    html += '<div class="ai-proj-card-meta"><span class="chip ' + chipClass + '">' + (p.status || 'active') + '</span><span class="chip chip-purple">' + (p.category || 'other') + '</span><span class="chip chip-accent">' + (p.priority || 'medium') + '</span>';
+    if(p.deadline) html += '<span class="chip chip-blue">Due ' + p.deadline + '</span>';
+    html += '</div>';
+    html += '<div class="ai-proj-card-desc">' + esc(p.desc || '') + '</div>';
+    if(taskLines.length){
+      html += '<div class="ai-proj-card-tasks"><strong>Tasks:</strong><br>';
+      taskLines.forEach(function(t){ html += '• ' + esc(t.trim()) + '<br>'; });
+      html += '</div>';
+    }
+    html += '<div class="ai-proj-card-actions">';
+    html += '<button class="btn btn-primary btn-sm" onclick="addSingleAIProject(' + i + ')">✓ Add</button>';
+    html += '<button class="btn btn-ghost btn-sm" onclick="editAIProject(' + i + ')">✎ Edit & Add</button>';
+    html += '<button class="btn btn-ghost btn-sm" style="color:var(--text-muted)" onclick="dismissAIProject(' + i + ')">Skip</button>';
+    html += '</div></div>';
+  });
+
+  resultsEl.innerHTML = html;
+}
+
+function addSingleAIProject(i){
+  var p = parsedAIProjects[i];
+  if(!p) return;
+
+  // Check if this is an update to an existing project
+  var existingIdx = -1;
+  if(p.isUpdate){
+    existingIdx = state.projects.findIndex(function(ep){ return ep.name.toLowerCase() === p.name.toLowerCase(); });
+  }
+
+  if(existingIdx > -1){
+    // Update existing
+    state.projects[existingIdx] = Object.assign({}, state.projects[existingIdx], {
+      category: p.category || state.projects[existingIdx].category,
+      priority: p.priority || state.projects[existingIdx].priority,
+      status: p.status || state.projects[existingIdx].status,
+      deadline: p.deadline || state.projects[existingIdx].deadline,
+      desc: p.desc || state.projects[existingIdx].desc,
+      tasks: p.tasks || state.projects[existingIdx].tasks
+    });
+  } else {
+    // Add new
+    state.projects.push({
+      id: 'proj_' + Date.now() + '_' + i,
+      name: p.name,
+      category: p.category || 'other',
+      priority: p.priority || 'medium',
+      status: p.status || 'active',
+      deadline: p.deadline || '',
+      desc: p.desc || '',
+      tasks: p.tasks || '',
+      color: COLORS[state.projects.length % COLORS.length],
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  save();
+  renderProjects();
+  populateDeadlineProjectSelect();
+
+  // Grey out the card
+  var card = document.getElementById('ai-proj-card-' + i);
+  if(card){
+    card.style.opacity = '0.4';
+    card.style.pointerEvents = 'none';
+    card.innerHTML = '<div style="display:flex;align-items:center;gap:0.5rem"><span style="color:var(--green);font-size:1.1rem">✓</span><span style="font-weight:500">' + esc(p.name) + '</span><span style="color:var(--green);font-size:0.82rem">' + (existingIdx > -1 ? 'Updated' : 'Added') + '</span></div>';
+    card.style.opacity = '1';
+  }
+}
+
+function addAllAIProjects(){
+  parsedAIProjects.forEach(function(p, i){
+    var card = document.getElementById('ai-proj-card-' + i);
+    if(card && card.style.pointerEvents !== 'none'){
+      addSingleAIProject(i);
+    }
+  });
+}
+
+function editAIProject(i){
+  var p = parsedAIProjects[i];
+  if(!p) return;
+  // Open the regular project modal pre-filled with the AI data
+  closeAIProjectModal();
+  var proj = {
+    name: p.name,
+    category: p.category || 'other',
+    priority: p.priority || 'medium',
+    status: p.status || 'active',
+    deadline: p.deadline || '',
+    desc: p.desc || '',
+    tasks: p.tasks || ''
+  };
+  openProjectModal(proj);
+}
+
+function dismissAIProject(i){
+  var card = document.getElementById('ai-proj-card-' + i);
+  if(card){
+    card.style.opacity = '0.3';
+    card.style.pointerEvents = 'none';
+    card.innerHTML = '<div style="display:flex;align-items:center;gap:0.5rem"><span style="color:var(--text-muted)">—</span><span style="color:var(--text-muted);font-size:0.85rem">' + esc(parsedAIProjects[i].name) + ' skipped</span></div>';
+  }
+}
+
+// ═══════════════════════════════════════════
 //  GENERATE PLAN
 // ═══════════════════════════════════════════
 document.getElementById('plan-timeframe').addEventListener('change',function(){document.getElementById('custom-range-group').style.display=this.value==='custom'?'':'none';});
@@ -708,103 +942,127 @@ function extractChecklist(md){
 }
 
 // ═══════════════════════════════════════════
-//  NOTIFICATIONS
+//  NOTIFICATIONS (in-app — no permission needed)
 // ═══════════════════════════════════════════
-let notifTimers = []; // active setTimeout IDs
-let notifPermission = Notification.permission || 'default';
-let notifLeadMinutes = 5; // default: notify 5 min before
+let notifTimers = [];
+let notifLeadMinutes = 5;
+let alarmInterval = null; // for repeating alarm sound
 
-async function requestNotifPermission(){
-  if(!('Notification' in window)) return 'unavailable';
-  if(Notification.permission === 'granted') return 'granted';
-  const result = await Notification.requestPermission();
-  notifPermission = result;
-  return result;
-}
-
-function showToast(title, msg, duration=8000){
-  const t=document.getElementById('notif-toast');
-  document.getElementById('toast-title').textContent=title;
-  document.getElementById('toast-msg').textContent=msg;
-  t.classList.add('show');
-  // Play a soft beep
+function playAlarm(){
+  // Play an attention-getting alarm that repeats until dismissed
   try{
-    const ctx=new(window.AudioContext||window.webkitAudioContext)();
-    const osc=ctx.createOscillator();const gain=ctx.createGain();
-    osc.connect(gain);gain.connect(ctx.destination);
-    osc.frequency.value=680;osc.type='sine';
-    gain.gain.setValueAtTime(0.15,ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01,ctx.currentTime+0.6);
-    osc.start(ctx.currentTime);osc.stop(ctx.currentTime+0.6);
+    var ctx = new(window.AudioContext||window.webkitAudioContext)();
+    // Three-tone chime pattern
+    var notes = [680, 880, 680];
+    notes.forEach(function(freq, i){
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = freq; osc.type = 'sine';
+      var start = ctx.currentTime + i * 0.2;
+      gain.gain.setValueAtTime(0.2, start);
+      gain.gain.exponentialRampToValueAtTime(0.01, start + 0.35);
+      osc.start(start); osc.stop(start + 0.35);
+    });
   }catch(e){}
-  clearTimeout(window._toastTimer);
-  window._toastTimer=setTimeout(()=>t.classList.remove('show'),duration);
 }
-window.dismissToast=function(){document.getElementById('notif-toast').classList.remove('show');}
+
+function showToast(title, msg, duration){
+  duration = duration || 8000;
+  var t = document.getElementById('notif-toast');
+  document.getElementById('toast-title').textContent = title;
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(function(){ t.classList.remove('show'); }, duration);
+}
+
+function dismissToast(){
+  document.getElementById('notif-toast').classList.remove('show');
+  // Stop repeating alarm
+  if(alarmInterval){ clearInterval(alarmInterval); alarmInterval = null; }
+}
 
 function fireNotification(task){
-  const title='⚒ Forge Planner';
-  const body=`Coming up: ${task.text}`;
-  // In-app toast always
-  showToast(task.time?`${task.time.start}`:' Next up',task.text);
-  // Browser notification if permitted
-  if(notifPermission==='granted'){
-    try{new Notification(title,{body,icon:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">⚒</text></svg>',tag:'forge-'+Date.now()});}catch(e){}
-  }
+  var timeStr = task.time ? task.time.start : 'Now';
+  showToast('⚒ ' + timeStr + ' — Time to start!', task.text, 60000); // stays for 60 seconds
+  playAlarm();
+  // Repeat the chime every 8 seconds until dismissed
+  if(alarmInterval) clearInterval(alarmInterval);
+  alarmInterval = setInterval(playAlarm, 8000);
+  // Auto-stop after 2 minutes
+  setTimeout(function(){
+    if(alarmInterval){ clearInterval(alarmInterval); alarmInterval = null; }
+  }, 120000);
+
+  // Also try browser notification as a bonus (works when deployed to HTTPS)
+  try{
+    if('Notification' in window && Notification.permission === 'granted'){
+      new Notification('⚒ Forge Planner', {body: 'Coming up: ' + task.text, tag: 'forge-' + Date.now()});
+    }
+  }catch(e){}
 }
 
 function scheduleAllNotifications(){
-  // Clear existing timers
-  notifTimers.forEach(id=>clearTimeout(id));
-  notifTimers=[];
-  if(!state.currentPlan||!state.currentPlan.tasks) return;
+  notifTimers.forEach(function(id){ clearTimeout(id); });
+  notifTimers = [];
+  if(!state.currentPlan || !state.currentPlan.tasks) return;
 
-  const now=new Date();
-  const todayStr=now.toISOString().split('T')[0];
+  var now = new Date();
+  state.currentPlan.tasks.forEach(function(task){
+    if(task.done || !task.time || !task.time.start) return;
+    if(task.notifyAt === false) return;
 
-  state.currentPlan.tasks.forEach((task,i)=>{
-    if(task.done||!task.time||!task.time.start) return;
-    if(task.notifyAt===false) return; // user explicitly disabled
+    var parts = task.time.start.split(':');
+    var h = parseInt(parts[0]), m = parseInt(parts[1]);
+    var taskDate = new Date(now);
+    taskDate.setHours(h, m, 0, 0);
 
-    // Parse the start time into a Date for today
-    const [h,m]=task.time.start.split(':').map(Number);
-    const taskDate=new Date(now);
-    taskDate.setHours(h,m,0,0);
+    var notifyDate = new Date(taskDate.getTime() - notifLeadMinutes * 60 * 1000);
+    var msUntil = notifyDate.getTime() - now.getTime();
 
-    // Notify X minutes before
-    const notifyDate=new Date(taskDate.getTime()-notifLeadMinutes*60*1000);
-    const msUntil=notifyDate.getTime()-now.getTime();
-
-    if(msUntil>0 && msUntil<24*60*60*1000){ // only schedule if in the future and within 24h
-      const tid=setTimeout(()=>fireNotification(task),msUntil);
+    if(msUntil > 0 && msUntil < 24 * 60 * 60 * 1000){
+      var tid = setTimeout(function(){ fireNotification(task); }, msUntil);
       notifTimers.push(tid);
     }
   });
 }
 
-window.setNotifLead=function(sel){
-  notifLeadMinutes=parseInt(sel.value)||5;
+function setNotifLead(sel){
+  notifLeadMinutes = parseInt(sel.value) || 5;
   scheduleAllNotifications();
 }
 
-window.toggleTaskNotif=function(i){
-  if(!state.currentPlan)return;
-  const task=state.currentPlan.tasks[i];
-  task.notifyAt = task.notifyAt===false ? null : false; // toggle
+function toggleTaskNotif(i){
+  if(!state.currentPlan) return;
+  var task = state.currentPlan.tasks[i];
+  task.notifyAt = task.notifyAt === false ? null : false;
   save();
   renderCurrentPlan();
   scheduleAllNotifications();
 }
 
-window.enableAllNotifs=async function(){
-  const perm=await requestNotifPermission();
-  if(perm==='denied'){
-    showToast('Notifications blocked','Enable in browser settings for this site.',5000);
-    return;
-  }
+function enableAllNotifs(){
+  // Try requesting browser notifications as a bonus, but don't block on it
+  try{
+    if('Notification' in window && Notification.permission === 'default'){
+      Notification.requestPermission();
+    }
+  }catch(e){}
+
   scheduleAllNotifications();
-  const count=notifTimers.length;
-  showToast('Notifications armed',`${count} reminder${count!==1?'s':''} scheduled.`);
+  var count = notifTimers.length;
+  if(count > 0){
+    showToast('Reminders armed', count + ' alarm' + (count !== 1 ? 's' : '') + ' set. You\'ll hear a chime when it\'s time.');
+    playAlarm(); // Play a test chime so they know it works
+  } else {
+    showToast('No upcoming tasks', 'All timed tasks are either done or already past.');
+  }
+}
+
+function testAlarm(){
+  showToast('⚒ Test Alarm', 'This is what your reminders will sound and look like!', 10000);
+  playAlarm();
 }
 
 // ═══════════════════════════════════════════
@@ -838,6 +1096,7 @@ function renderCurrentPlan(){
           <option value="30"${notifLeadMinutes===30?' selected':''}>30 min before</option>
         </select>
         <button class="btn btn-primary btn-sm" onclick="enableAllNotifs()">${armed?'↻ Refresh':'🔔 Enable'}</button>
+        <button class="btn btn-ghost btn-sm" onclick="testAlarm()" title="Test the alarm sound">Test</button>
       </div>
     </div>`;
   }
