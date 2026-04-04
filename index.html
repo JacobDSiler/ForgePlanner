@@ -293,16 +293,20 @@ textarea{resize:vertical;min-height:80px}select{cursor:pointer}
 <div class="modal-overlay" id="ai-project-modal">
   <div class="modal" style="max-width:640px">
     <div class="modal-header"><div class="modal-title">✨ AI Project Adder</div><button class="modal-close" onclick="closeAIProjectModal()">✕</button></div>
-    <p style="font-size:0.85rem;color:var(--text-dim);margin-bottom:1rem">Describe one or more projects in your own words. The AI will parse them into structured project entries with priorities, categories, tasks, and status. You can review and edit each one before adding.</p>
+    <p style="font-size:0.85rem;color:var(--text-dim);margin-bottom:1rem">Describe your projects in text, attach files (docs, READMEs, screenshots, plans), or both. The AI will parse everything into structured project entries.</p>
     <div class="form-group">
       <label class="field-label">Describe your projects</label>
-      <textarea id="ai-proj-input" rows="8" placeholder="Example:
-
-Digger is my UE5.2 voxel/landscape hybrid terrain plugin. It's critical priority — I need to finish the one-click landscape hole setup, update the docs, and package it for Fab marketplace. Almost ready to ship.
-
-CurveSlice Pro is a Blender addon for cutting meshes with drawn curves. V2.0 is done, I just need to update the Blender Market listing and make a promo video. High priority.
-
-I also want to build a recipe sharing feature for Our Kitchen (my Firebase web app at kitchen.jacobsiler.com) but that's low priority for now."></textarea>
+      <textarea id="ai-proj-input" rows="6" placeholder="Describe your projects here... or just attach files below and the AI will extract the details."></textarea>
+    </div>
+    <div class="form-group">
+      <label class="field-label">Attach files <span style="color:var(--text-muted);font-weight:400;text-transform:none">(optional — docs, images, READMEs, notes)</span></label>
+      <div id="ai-file-drop" style="border:2px dashed var(--border);border-radius:var(--radius);padding:1.2rem;text-align:center;cursor:pointer;transition:all 0.15s" onclick="document.getElementById('ai-file-input').click()" ondragover="event.preventDefault();this.style.borderColor='var(--accent)';this.style.background='var(--accent-glow)'" ondragleave="this.style.borderColor='var(--border)';this.style.background='none'" ondrop="handleAIFileDrop(event)">
+        <div style="font-size:1.3rem;margin-bottom:0.3rem">📎</div>
+        <div style="font-size:0.85rem;color:var(--text-dim)">Drop files here or click to browse</div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem">PDF, TXT, MD, images (PNG/JPG), JSON, HTML — up to 5 files</div>
+      </div>
+      <input type="file" id="ai-file-input" multiple accept=".txt,.md,.pdf,.png,.jpg,.jpeg,.json,.html,.csv,.doc,.docx" style="display:none" onchange="handleAIFileSelect(event)">
+      <div id="ai-file-list" style="margin-top:0.5rem"></div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeAIProjectModal()">Cancel</button>
@@ -589,11 +593,90 @@ function populateDeadlineProjectSelect(){document.getElementById('deadline-proje
 //  AI PROJECT ADDER
 // ═══════════════════════════════════════════
 let parsedAIProjects = [];
+let aiFiles = []; // {name, type, content (text or base64)}
+
+function handleAIFileDrop(e){
+  e.preventDefault();
+  e.currentTarget.style.borderColor = 'var(--border)';
+  e.currentTarget.style.background = 'none';
+  if(e.dataTransfer.files) processAIFiles(e.dataTransfer.files);
+}
+function handleAIFileSelect(e){
+  if(e.target.files) processAIFiles(e.target.files);
+}
+
+async function processAIFiles(fileList){
+  var files = Array.from(fileList).slice(0, 5); // max 5
+  for(var i = 0; i < files.length; i++){
+    var file = files[i];
+    if(aiFiles.length >= 5){ break; }
+    // Check for duplicates
+    if(aiFiles.some(function(f){ return f.name === file.name; })) continue;
+
+    var isImage = file.type.startsWith('image/');
+    var isText = file.type.startsWith('text/') || /\.(txt|md|json|html|csv|js|py|cpp|h|xml|yaml|yml|toml|cfg|ini)$/i.test(file.name);
+
+    if(isImage){
+      // Read as base64 for Gemini vision
+      var base64 = await readFileAsBase64(file);
+      aiFiles.push({name: file.name, type: file.type, content: base64, isImage: true, size: file.size});
+    } else {
+      // Read as text
+      var text = await readFileAsText(file);
+      // Truncate very large files
+      if(text.length > 15000) text = text.substring(0, 15000) + '\n\n[... truncated at 15000 chars ...]';
+      aiFiles.push({name: file.name, type: file.type, content: text, isImage: false, size: file.size});
+    }
+  }
+  renderAIFileList();
+}
+
+function readFileAsBase64(file){
+  return new Promise(function(resolve, reject){
+    var r = new FileReader();
+    r.onload = function(){ resolve(r.result.split(',')[1]); };
+    r.onerror = function(){ reject(new Error('Failed to read file')); };
+    r.readAsDataURL(file);
+  });
+}
+function readFileAsText(file){
+  return new Promise(function(resolve, reject){
+    var r = new FileReader();
+    r.onload = function(){ resolve(r.result); };
+    r.onerror = function(){ reject(new Error('Failed to read file')); };
+    r.readAsText(file);
+  });
+}
+
+function renderAIFileList(){
+  var el = document.getElementById('ai-file-list');
+  if(!aiFiles.length){ el.innerHTML = ''; return; }
+  var html = '';
+  aiFiles.forEach(function(f, i){
+    var sizeStr = f.size < 1024 ? f.size + 'B' : Math.round(f.size/1024) + 'KB';
+    var icon = f.isImage ? '🖼' : '📄';
+    html += '<div style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;font-size:0.82rem">';
+    html += '<span>' + icon + '</span>';
+    html += '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-dim)">' + esc(f.name) + '</span>';
+    html += '<span style="color:var(--text-muted);font-size:0.72rem">' + sizeStr + '</span>';
+    html += '<button class="icon-btn" onclick="removeAIFile(' + i + ')" style="width:24px;height:24px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M18 6L6 18M6 6l12 12"/></svg></button>';
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function removeAIFile(i){
+  aiFiles.splice(i, 1);
+  renderAIFileList();
+}
 
 function openAIProjectModal(){
   document.getElementById('ai-proj-input').value = '';
   document.getElementById('ai-proj-results').innerHTML = '';
   parsedAIProjects = [];
+  aiFiles = [];
+  renderAIFileList();
+  document.getElementById('ai-file-input').value = '';
   document.getElementById('ai-project-modal').classList.add('open');
   setTimeout(function(){ document.getElementById('ai-proj-input').focus(); }, 100);
 }
@@ -604,20 +687,32 @@ function closeAIProjectModal(){
 
 async function parseAIProjects(){
   var input = document.getElementById('ai-proj-input').value.trim();
-  if(!input){ alert('Please describe your projects first.'); return; }
+  if(!input && !aiFiles.length){ alert('Please describe your projects or attach some files.'); return; }
 
   var btn = document.getElementById('ai-proj-parse-btn');
   var resultsEl = document.getElementById('ai-proj-results');
   btn.disabled = true; btn.textContent = '⏳ Parsing...';
   resultsEl.innerHTML = '<div class="generating"><div class="generating-dots"><span></span><span></span><span></span></div>AI is analysing your projects...</div>';
 
-  // Build context about existing projects so the AI doesn't duplicate
   var existingNames = state.projects.map(function(p){ return p.name; }).join(', ');
 
-  var prompt = 'You are a project parser for a developer productivity app called Forge Planner. The user will describe one or more projects in natural language. Your job is to extract structured project data from their description.\n\n' +
+  // Build file content sections for text files
+  var fileTextSections = '';
+  var imageFiles = [];
+  aiFiles.forEach(function(f){
+    if(f.isImage){
+      imageFiles.push(f);
+    } else {
+      fileTextSections += '\n\n--- FILE: ' + f.name + ' ---\n' + f.content;
+    }
+  });
+
+  var prompt = 'You are a project parser for a developer productivity app called Forge Planner. The user will describe one or more projects in natural language, and may also provide files (documents, READMEs, notes, screenshots). Your job is to extract structured project data from ALL provided information.\n\n' +
     'EXISTING PROJECTS (do not duplicate these, but you may suggest updates): ' + (existingNames || 'None') + '\n\n' +
-    'USER INPUT:\n' + input + '\n\n' +
-    'Return ONLY a valid JSON array of project objects. No markdown, no backticks, no explanation.\n\n' +
+    'USER DESCRIPTION:\n' + (input || '(No text description — extract projects from the attached files)') + '\n' +
+    (fileTextSections ? '\nATTACHED FILE CONTENTS:' + fileTextSections + '\n' : '') +
+    (imageFiles.length ? '\nATTACHED IMAGES: ' + imageFiles.length + ' image(s) are included. Examine them for project details, UI screenshots, architecture diagrams, task lists, or any relevant information.\n' : '') +
+    '\nReturn ONLY a valid JSON array of project objects. No markdown, no backticks, no explanation.\n\n' +
     'Each project object must have exactly these fields:\n' +
     '{\n' +
     '  "name": "Project Name",\n' +
@@ -626,29 +721,46 @@ async function parseAIProjects(){
     '  "status": "active|paused|planning|nearly-done",\n' +
     '  "deadline": "" or "YYYY-MM-DD",\n' +
     '  "desc": "2-4 sentence description of what the project is, its current state, and what makes it unique. Include tech stack, target platform, and target audience. This description is used by the AI planner to give specific, accurate advice, so be detailed and precise.",\n' +
-    '  "tasks": "task 1\\ntask 2\\ntask 3" (remaining tasks, one per line, be specific and actionable — these become the basis for daily plan generation),\n' +
-    '  "isUpdate": false (set to true ONLY if this matches an existing project name and should update it rather than create new)\n' +
+    '  "tasks": "task 1\\ntask 2\\ntask 3" (remaining tasks, one per line, be specific and actionable),\n' +
+    '  "isUpdate": false (set to true ONLY if this matches an existing project name and should update it)\n' +
     '}\n\n' +
     'RULES:\n' +
-    '- Extract as much detail as possible from the user description\n' +
+    '- Extract as much detail as possible from ALL sources (text, files, images)\n' +
+    '- If you see a README, extract the project name, description, tech stack, and any TODOs\n' +
+    '- If you see a screenshot, describe what the project looks like and what state it appears to be in\n' +
+    '- If you see a task list or TODO file, extract individual tasks\n' +
     '- If the user mentions a tech stack (UE5, Blender, Firebase, etc.), include it in the desc\n' +
-    '- If the user mentions specific remaining work, break it into individual tasks\n' +
-    '- If the user gives a priority hint ("critical", "not urgent", "when I have time"), map it appropriately\n' +
-    '- If description is vague, still create the project with reasonable defaults and note what needs clarification in the desc\n' +
-    '- If a project name matches an existing one, set isUpdate:true and include updated info\n' +
+    '- If a project name matches an existing one, set isUpdate:true\n' +
     '- Return ONLY the JSON array, nothing else. No trailing commas.';
 
   try {
+    // Build the request body — use multimodal format if images are present
+    var requestBody;
+    if(imageFiles.length > 0){
+      // Multimodal: use contents array format
+      var parts = [];
+      imageFiles.forEach(function(img){
+        parts.push({inline_data: {mime_type: img.type, data: img.content}});
+      });
+      parts.push({text: prompt});
+      requestBody = {
+        contents: [{parts: parts}],
+        config: {temperature: 0.2, maxOutputTokens: 4096}
+      };
+    } else {
+      // Text only
+      requestBody = {prompt: prompt, config: {temperature: 0.2, maxOutputTokens: 4096}};
+    }
+
     var response = await fetch(GEMINI_URL, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({prompt: prompt, config: {temperature: 0.2, maxOutputTokens: 4096}})
+      body: JSON.stringify(requestBody)
     });
     var data = await response.json();
     if(data.error) throw new Error(data.error);
     if(!data.text) throw new Error('No response from AI');
 
-    // Parse the JSON response
     var text = data.text.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
     var projects = JSON.parse(text);
     if(!Array.isArray(projects)) projects = [projects];
@@ -657,7 +769,7 @@ async function parseAIProjects(){
     renderAIProjectResults(projects);
 
   } catch(err) {
-    resultsEl.innerHTML = '<div class="card" style="border-color:var(--red)"><div class="card-title" style="color:var(--red)">Parse Failed</div><p style="font-size:0.85rem;color:var(--text-dim)">' + esc(err.message) + '</p><p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.3rem">Try rephrasing or being more specific about each project.</p></div>';
+    resultsEl.innerHTML = '<div class="card" style="border-color:var(--red)"><div class="card-title" style="color:var(--red)">Parse Failed</div><p style="font-size:0.85rem;color:var(--text-dim)">' + esc(err.message) + '</p><p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.3rem">Try rephrasing or checking your file formats.</p></div>';
   }
 
   btn.disabled = false; btn.textContent = '✨ Parse Projects';
