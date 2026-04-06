@@ -1220,6 +1220,7 @@ function scheduleAllNotifications(){
 function setNotifLead(sel){
   notifLeadMinutes = parseInt(sel.value) || 5;
   scheduleAllNotifications();
+  renderCurrentPlan();
 }
 
 function toggleTaskNotif(i){
@@ -1232,7 +1233,6 @@ function toggleTaskNotif(i){
 }
 
 function enableAllNotifs(){
-  // Try requesting browser notifications as a bonus, but don't block on it
   try{
     if('Notification' in window && Notification.permission === 'default'){
       Notification.requestPermission();
@@ -1243,10 +1243,11 @@ function enableAllNotifs(){
   var count = notifTimers.length;
   if(count > 0){
     showToast('Reminders armed', count + ' alarm' + (count !== 1 ? 's' : '') + ' set. You\'ll hear a chime when it\'s time.');
-    playAlarm(); // Play a test chime so they know it works
+    playAlarm();
   } else {
     showToast('No upcoming tasks', 'All timed tasks are either done or already past.');
   }
+  renderCurrentPlan(); // refresh UI to show armed state
 }
 
 function testAlarm(){
