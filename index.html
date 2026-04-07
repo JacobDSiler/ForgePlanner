@@ -1001,6 +1001,7 @@ window.generatePlan=async function(){
 
 TODAY: ${ds}, current time: ${ts}
 TIMEZONE: ${state.context.timezone||'Unknown'}
+IMPORTANT: The current time is ${ts}. When planning for "today", start the schedule from NOW — do not schedule tasks in the past. The first time block should begin at or after the current time.
 
 WHO I AM:
 Name: ${state.context.name||'User'}
@@ -1195,12 +1196,16 @@ function fireNotification(task){
 function scheduleAllNotifications(){
   notifTimers.forEach(function(id){ clearTimeout(id); });
   notifTimers = [];
+  window._notifStats = {armed:0, past:0, noTime:0, done:0, muted:0};
   if(!state.currentPlan || !state.currentPlan.tasks) return;
 
   var now = new Date();
+  var s = window._notifStats;
+
   state.currentPlan.tasks.forEach(function(task){
-    if(task.done || !task.time || !task.time.start) return;
-    if(task.notifyAt === false) return;
+    if(task.done){ s.done++; return; }
+    if(!task.time || !task.time.start){ s.noTime++; return; }
+    if(task.notifyAt === false){ s.muted++; return; }
 
     var parts = task.time.start.split(':');
     var h = parseInt(parts[0]), m = parseInt(parts[1]);
@@ -1213,6 +1218,9 @@ function scheduleAllNotifications(){
     if(msUntil > 0 && msUntil < 24 * 60 * 60 * 1000){
       var tid = setTimeout(function(){ fireNotification(task); }, msUntil);
       notifTimers.push(tid);
+      s.armed++;
+    } else {
+      s.past++;
     }
   });
 }
@@ -1228,8 +1236,8 @@ function toggleTaskNotif(i){
   var task = state.currentPlan.tasks[i];
   task.notifyAt = task.notifyAt === false ? null : false;
   save();
-  renderCurrentPlan();
   scheduleAllNotifications();
+  renderCurrentPlan();
 }
 
 function enableAllNotifs(){
@@ -1240,18 +1248,25 @@ function enableAllNotifs(){
   }catch(e){}
 
   scheduleAllNotifications();
-  var count = notifTimers.length;
-  if(count > 0){
-    showToast('Reminders armed', count + ' alarm' + (count !== 1 ? 's' : '') + ' set. You\'ll hear a chime when it\'s time.');
+  var s = window._notifStats || {};
+  var armed = s.armed || 0;
+  var past = s.past || 0;
+
+  if(armed > 0){
+    var msg = armed + ' alarm' + (armed !== 1 ? 's' : '') + ' set.';
+    if(past > 0) msg += ' ' + past + ' already past.';
+    showToast('Reminders armed', msg);
     playAlarm();
+  } else if(past > 0){
+    showToast('Tasks already past', past + ' timed task' + (past !== 1 ? 's have' : ' has') + ' already passed today. Generate a new plan, or wait until tomorrow morning to re-enable.');
   } else {
-    showToast('No upcoming tasks', 'All timed tasks are either done or already past.');
+    showToast('No timed tasks', 'This plan has no tasks with time blocks.');
   }
-  renderCurrentPlan(); // refresh UI to show armed state
+  renderCurrentPlan();
 }
 
 function testAlarm(){
-  showToast('⚒ Test Alarm', 'This is what your reminders will sound and look like!', 10000);
+  showToast('Test Alarm', 'This is what your reminders will sound and look like!', 10000);
   playAlarm();
 }
 
@@ -1271,10 +1286,23 @@ function renderCurrentPlan(){
   // Notification bar
   if(hasTimedTasks){
     const armed=notifTimers.length;
+    const stats=window._notifStats||{};
+    const pastCount=stats.past||0;
+    var statusText='';
+    var statusIcon='🔕';
+    if(armed>0){
+      statusIcon='🔔';
+      statusText=`<strong>${armed} reminder${armed!==1?'s':''}</strong> armed`;
+      if(pastCount>0) statusText+=` · ${pastCount} past`;
+    } else if(pastCount>0){
+      statusText=`All ${pastCount} timed task${pastCount!==1?'s':''} already past today`;
+    } else {
+      statusText='Reminders off — tap Enable to arm';
+    }
     html+=`<div class="notif-bar">
       <div class="notif-bar-left">
-        <span class="notif-icon">${armed?'🔔':'🔕'}</span>
-        <span class="notif-bar-text">${armed?`<strong>${armed} reminder${armed!==1?'s':''}</strong> armed`:'Reminders off'}</span>
+        <span class="notif-icon">${statusIcon}</span>
+        <span class="notif-bar-text">${statusText}</span>
       </div>
       <div class="notif-actions">
         <select class="notif-select" onchange="setNotifLead(this)">
@@ -1294,10 +1322,26 @@ function renderCurrentPlan(){
   if(ttc){
     html+=`<div class="card" style="margin-bottom:1rem"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem"><div class="card-title" style="margin:0">Progress</div><span style="font-size:0.85rem;color:var(--accent);font-weight:600">${dc}/${ttc} (${pct}%)</span></div><div style="height:6px;background:var(--surface3);border-radius:3px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent);border-radius:3px;transition:width 0.3s"></div></div></div>`;
     html+='<div class="card" style="margin-bottom:1rem"><div class="card-title">Checklist</div><ul class="task-check-list">';
+    var nowForCheck=new Date();
     plan.tasks.forEach((t,i)=>{
-      const timeLabel=t.time?`<span style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;margin-top:0.1rem">${t.time.start}–${t.time.end}</span>`:'';
-      const notifOff=t.notifyAt===false;
-      const notifBtn=t.time?`<button class="task-notif-btn${!notifOff?' armed':''}" onclick="toggleTaskNotif(${i})" title="${notifOff?'Enable notification':'Disable notification'}">${notifOff?'🔕':'🔔'}</button>`:'';
+      var isPast=false;
+      if(t.time&&t.time.start&&!t.done){
+        var pp=t.time.start.split(':');
+        var td=new Date(nowForCheck);
+        td.setHours(parseInt(pp[0]),parseInt(pp[1]),0,0);
+        isPast=td.getTime()<nowForCheck.getTime();
+      }
+      var timeColor=isPast?'var(--text-muted)':'var(--accent)';
+      var timeLabel=t.time?`<span style="font-size:0.72rem;color:${timeColor};white-space:nowrap;margin-top:0.1rem">${t.time.start}–${t.time.end}${isPast&&!t.done?' (past)':''}</span>`:'';
+      var notifOff=t.notifyAt===false;
+      var notifBtn='';
+      if(t.time){
+        if(isPast&&!t.done){
+          notifBtn='<span style="font-size:0.72rem;color:var(--text-muted)" title="This time has passed">—</span>';
+        } else if(!t.done){
+          notifBtn=`<button class="task-notif-btn${!notifOff?' armed':''}" onclick="toggleTaskNotif(${i})" title="${notifOff?'Enable notification':'Disable notification'}">${notifOff?'🔕':'🔔'}</button>`;
+        }
+      }
       html+=`<li class="task-check-item${t.done?' done':''}">
         <button class="task-checkbox${t.done?' checked':''}" onclick="toggleTask(${i})"></button>
         <div style="flex:1;min-width:0"><span class="task-check-text">${esc(t.text)}</span>${timeLabel?'<br>'+timeLabel:''}</div>
